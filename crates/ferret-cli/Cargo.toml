@@ -1,0 +1,29 @@
+[package]
+name = "ferret-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Ferret CLI binaries: ferret, ferret-rg (drop-in rg shim), and fsym"
+
+[[bin]]
+name = "ferret"
+path = "src/bin/ferret.rs"
+
+[[bin]]
+name = "ferret-rg"
+path = "src/bin/ferret_rg.rs"
+
+[[bin]]
+name = "fsym"
+path = "src/bin/fsym.rs"
+
+[dependencies]
+ferret-proto.workspace = true
+which.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

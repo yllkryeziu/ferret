@@ -1,0 +1,23 @@
+[package]
+name = "ferret-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Shared per-repository multi-worktree Unix domain socket daemon (ferretd)"
+
+[[bin]]
+name = "ferretd"
+path = "src/main.rs"
+
+[dependencies]
+ferret-proto.workspace = true
+ferret-git.workspace = true
+ferret-index.workspace = true
+ferret-sym.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

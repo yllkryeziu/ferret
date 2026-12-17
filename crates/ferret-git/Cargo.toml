@@ -1,0 +1,20 @@
+[package]
+name = "ferret-git"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Fast native .git/index parser, worktree resolver, blob loader, and dirty-set watcher"
+
+[dependencies]
+ferret-proto.workspace = true
+notify.workspace = true
+ignore.workspace = true
+sha1.workspace = true
+flate2.workspace = true
+memchr.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

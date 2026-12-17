@@ -1,0 +1,67 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ferret-proto",
+    "crates/ferret-git",
+    "crates/ferret-index",
+    "crates/ferret-sym",
+    "crates/ferret-daemon",
+    "crates/ferret-cli",
+    "crates/ferret-tests",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# Internal workspace crates
+ferret-proto = { path = "crates/ferret-proto" }
+ferret-git = { path = "crates/ferret-git" }
+ferret-index = { path = "crates/ferret-index" }
+ferret-sym = { path = "crates/ferret-sym" }
+ferret-daemon = { path = "crates/ferret-daemon" }
+ferret-cli = { path = "crates/ferret-cli" }
+
+# Core serialization, error handling, hashing
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+sha1 = "0.10"
+
+# Git & filesystem watching
+notify = "8.2"
+ignore = "0.4"
+flate2 = "1.1"
+globset = "0.4"
+
+# Indexing & regex search
+regex = "1.11"
+regex-syntax = "0.8"
+memchr = "2.7"
+rayon = "1.10"
+
+# Tree-sitter symbol extraction (all grammars share tree-sitter-language 0.1 & ABI 14-15)
+tree-sitter = "0.26"
+tree-sitter-rust = "0.24"
+tree-sitter-python = "0.25"
+tree-sitter-typescript = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-go = "0.25"
+tree-sitter-c = "0.24"
+tree-sitter-cpp = "0.23"
+streaming-iterator = "0.1"
+
+# CLI & OS utilities
+which = "7.0"
+libc = "0.2"
+
+# Testing
+tempfile = "3.14"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

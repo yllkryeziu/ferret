@@ -1,0 +1,19 @@
+[package]
+name = "ferret-index"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Content-addressed trigram index, regex-AST query planner, and streaming/top-K matcher"
+
+[dependencies]
+ferret-proto.workspace = true
+regex.workspace = true
+regex-syntax.workspace = true
+memchr.workspace = true
+rayon.workspace = true
+globset.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
