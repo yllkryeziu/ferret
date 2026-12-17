@@ -22,13 +22,13 @@ ferret index /path/to/repo
 ferret status /path/to/repo
 
 # Run normal ripgrep commands (routed to ferretd or bypassed to real rg)
-rg 'plan_query|TrigramIndex' /path/to/repo
+rg 'tcp_v4_do_rcv|udp_v4_early_demux' /path/to/repo
 
 # Look up full definition bodies + ranked call sites in one call
-fsym plan_query /path/to/repo
+fsym tcp_v4_do_rcv /path/to/repo
 
 # Optional: notify the daemon immediately after an editor or agent writes a file
-ferret notify /path/to/repo/src/lib.rs
+ferret notify /path/to/repo/net/ipv4/tcp_ipv4.c
 
 # Stop the background daemon
 ferret stop /path/to/repo
@@ -48,26 +48,43 @@ If `ferretd` is not running yet when `rg` is called, `ferret-rg` starts backgrou
 | `crates/ferret-cli` | `ferret`, `ferret-rg`, `fsym` | Drop-in `rg` shim with smart bypass and `SIGPIPE` cancellation, symbol CLI, and daemon management CLI |
 | `crates/ferret-tests` | `ferret-bench` | 115-case differential parity suite against `rg`, multi-worktree/concurrency integration tests, `fsym` tests, and release benchmarks |
 
-## Benchmarks
+## Benchmarks (Linux 6.12)
 
-Measured with `cargo run --release --bin ferret-bench` on an Apple M3 (`arm64`) against `ripgrep 15.2.0` on a generated 10,000-file multi-language git repository (29.6 MiB per worktree, 118.4 MiB across 4 linked worktrees), verifying exact stdout parity and zero fallback bypasses on every query:
+Measured on an Apple M3 (16 GiB RAM) against `ripgrep 15.2.0` on the Linux 6.12 kernel tree (`85,319` tracked files, 254 MiB packfile, four linked worktrees = `341,276` files on disk). Every daemon query verified exact byte-for-byte stdout parity and ran with a fallback sentinel (`exit 99`) ensuring zero silent bypasses.
 
-| Workload | `rg` median | Ferret median | Speedup |
-| --- | ---: | ---: | ---: |
-| Rare literal, 5 hits (solo CLI) | 78.60 ms | 2.26 ms | 34.8x |
-| Medium literal, 60 hits (solo CLI) | 69.40 ms | 2.30 ms | 30.2x |
-| Case-insensitive `-i`, 5 hits (solo CLI) | 68.06 ms | 2.24 ms | 30.4x |
-| Regex alternation, 9 hits (solo CLI) | 71.03 ms | 2.15 ms | 33.0x |
-| Files only `-l`, 60 hits (solo CLI) | 68.00 ms | 2.11 ms | 32.2x |
-| Type filter `-t rust`, 50 hits (solo CLI) | 29.62 ms | 2.16 ms | 13.7x |
-| Count `-c`, 60 hits (solo CLI) | 69.86 ms | 2.21 ms | 31.6x |
-| 4-concurrent rare literal (4 worktrees) | 754.09 ms | 2.57 ms | 293.2x |
-| 4-concurrent medium literal (4 worktrees) | 864.01 ms | 2.76 ms | 312.9x |
-| 4-concurrent regex (4 worktrees) | 737.28 ms | 2.94 ms | 251.1x |
+### Indexing, memory, and break-even
 
-- Direct daemon IPC finishes in `35` to `208 us` (about 95% of `ferret-rg`'s 2.2 ms CLI time is process spawn).
-- Indexing worktree #1 takes `424 ms` (10,000 new blobs). Adding worktrees #2, #3, and #4 takes `27 ms`, `30 ms`, and `21 ms` by reading `.git/index` directly, reusing all 10,000 blobs with `0` duplicates and `34.72 MiB` total index memory. Warm restarts reload persisted segments in `260 ms`.
-- Warm `fsym` lookups on the 10,000-file repository finish in `1.67` to `2.07 ms` CLI (`19` to `37 us` daemon).
+- Cold index (`wt#1`): `15.6 s` (`84,711` unique blobs, `233,428` chunks; peak build RSS `3.23 GiB`).
+- Worktrees `#2`, `#3`, `#4`: `1.30 s`, `2.73 s`, `2.24 s` (`0` new blobs, `84,711` reused via `.git/index`).
+- Warm restart: `2.42 s` daemon (`5.28 s` CLI wall), settling to `548 MiB` RSS across all four linked worktrees (~6 GiB of source on disk).
+- Break-even including cold build: ~11 solo full-tree searches (`15.6 s / 1.44 s`), or 3 to 4 four-way concurrent rounds (`21.9 s` total 4-worktree setup vs. `6.1–9.1 s` saved per round).
+- Live dirty edits + `ferret notify` + immediate query: `25.0 ms` for 1 edited C file, `23.0 ms` for 25 edited C files (with other worktrees isolated).
+
+### Steady-state query latency (7-iter medians)
+
+| Workload | Hits | `rg` | Ferret | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| `tcp_v4_do_rcv` (rare literal) | 14 | 1,448 ms | 5.42 ms | 267x |
+| `schedule_hrtimeout` (medium literal) | 47 | 1,430 ms | 6.74 ms | 212x |
+| `tcp_v4_do_rcv\|udp_v4_early_demux` | 18 | 1,354 ms | 5.96 ms | 227x |
+| `-i kmem_cache_create` | 531 | 1,360 ms | 11.09 ms | 123x |
+| `-t c bpf_prog_run` | 188 | 973 ms | 7.56 ms | 129x |
+| `ext4_.*_inode` (wildcard regex) | 1,019 | 1,344 ms | 8.20 ms | 164x |
+| `-l k[0-9]z` (class-expanded regex) | 1 | 1,281 ms | 5.88 ms | 218x |
+| `-l mutex_lock\(` (broad files-only) | 5,653 | 1,252 ms | 36.36 ms | 34.4x |
+| `-c mutex_lock\(` (broad counts) | 5,653 | 1,338 ms | 83.45 ms | 16.0x |
+| `mutex_lock\(` (broad lines) | 24,692 | 1,327 ms | 95.94 ms | 13.8x |
+| `return -ENOMEM` (very broad lines) | 34,534 | 1,604 ms | 168.42 ms | 9.5x |
+| `-l -- ->` (2-char, 43% of repo) | 36,859 | 1,476 ms | 130.86 ms | 11.3x |
+| `folio_lock mm/` (scoped subdir) | 76 | 6.94 ms | 3.33 ms | 2.1x |
+| `tcp_rcv net/ipv4/` (scoped subdir) | 45 | 6.95 ms | 3.01 ms | 2.3x |
+| `mutex_lock\( \| head -n 20` | 20 | 6.44 ms | 9.68 ms | 0.67x (`rg` wins) |
+| 4x distinct realistic queries (4 worktrees) | n/a | 6,114 ms | 9.83 ms | 622x |
+| 4x `tcp_v4_do_rcv` (4 worktrees) | 56 | 8,788 ms | 23.01 ms | 382x |
+| 4x `-l mutex_lock\(` (4 worktrees) | 22,612 | 8,769 ms | 53.45 ms | 164x |
+| 4x `mutex_lock\(` lines (4 worktrees) | 98,768 | 9,257 ms | 115.28 ms | 80.3x |
+
+`fsym` on Linux 6.12: `tcp_v4_do_rcv` `32.4 ms` cold / `2.58 ms` warm (1 def, 12 refs); `schedule_hrtimeout` `56.6 ms` cold / `3.00 ms` warm (1 def, 19 refs); `kmem_cache_create` `462 ms` cold / `5.86 ms` warm (2 defs, 398 refs).
 
 ## Testing
 
